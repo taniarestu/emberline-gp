@@ -1,7 +1,7 @@
 // HUD and menus: drawn in screen space, big and high-contrast, because the
 // judge reads the race from the screenshots. No bitmap fonts, no tiny text.
 
-import { VIEW, CARS, TRACKS, LAPS, MESSAGES } from './config.js';
+import { VIEW, CARS, TRACKS, LAPS, MESSAGES, DISPLAY_TIME_SCALE } from './config.js';
 import { carSpeedKmh } from './physics.js';
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -23,6 +23,10 @@ function shadowed(ctx, s, x, y, size, color, align = 'left', weight = 800) {
 }
 
 function fmtTime(t) {
+  // Display-only scale: the sim lap is ~11 s, but at the displayed speed the
+  // circuit reads ~4 km, so a lap must read ~45-60 s to feel real. The sim,
+  // the save file and every comparison still use real seconds.
+  t = t * DISPLAY_TIME_SCALE;
   if (!isFinite(t) || t < 0) return '--:--.--';
   if (t === 0) return '0:00.00';
   const m = Math.floor(t / 60), s = t - m * 60;

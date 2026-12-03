@@ -54,6 +54,18 @@ export function buildTrack(def) {
     def, length, halfWidth: def.halfWidth, xs, ys, curve, samples: SAMPLES,
     startIndex: 0,
   };
+  // Bounding box of the centerline, expanded by road half-width + curb +
+  // margin. The camera fits THIS box (not the whole world), so the cars read
+  // bigger while the full circuit still stays in one frame.
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < SAMPLES; i++) {
+    if (xs[i] < x0) x0 = xs[i];
+    if (xs[i] > x1) x1 = xs[i];
+    if (ys[i] < y0) y0 = ys[i];
+    if (ys[i] > y1) y1 = ys[i];
+  }
+  const pad = track.halfWidth + 24;
+  track.bbox = { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad };
   // Start line sits at the first control point's arc position (sample 0 = point 0).
   return track;
 }

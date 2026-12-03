@@ -51,7 +51,9 @@ function createWorld(trackIdx, carIdx, seed) {
     ai._driver = makeDriver(rng, 0.55 + i * 0.08);
     cars.push(ai);
   }
-  const slots = [[-26, -18], [-26, 18], [-52, -18], [-52, 18], [-78, -18], [-78, 18]];
+  // Rows are ~56 apart: the cars are 46 long at CAR_SCALE, so tighter rows
+  // would overlap bumpers.
+  const slots = [[-30, -20], [-30, 20], [-86, -20], [-86, 20], [-142, -20], [-142, 20]];
   cars.forEach((car, i) => {
     const [back, lat] = slots[i];
     placeOnTrack(car, track, track.length + back, lat);

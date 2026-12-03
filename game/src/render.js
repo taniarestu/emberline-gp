@@ -2,7 +2,7 @@
 // draws them. Camera fits the whole circuit in one frame (the judge must see
 // the track's shape), zooms out slightly with speed, and shakes on impacts.
 
-import { VIEW, WORLD, PALETTE } from './config.js';
+import { VIEW, WORLD, PALETTE, CAR_SCALE } from './config.js';
 import { pointAt, tangentAt, brakeZoneS } from './track.js';
 import { makeRng } from './random.js';
 
@@ -53,12 +53,15 @@ function offsetPath(ctx, track, lat) {
   ctx.closePath();
 }
 
-function drawCarShape(ctx, car) {
+function drawCarShape(ctx, car, isPlayer) {
   const len = car.shape === 'long' ? 30 : car.shape === 'box' ? 24 : 27;
   const wid = car.shape === 'box' ? 15 : 12;
   ctx.save();
   ctx.translate(car.x, car.y);
   ctx.rotate(car.angle);
+  // Scale the whole sprite up (CAR_SCALE): at the old zoom the cars were
+  // ~19 px specks on the contact sheet; now they read ~40 px.
+  ctx.scale(CAR_SCALE, CAR_SCALE);
   // Shadow.
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   roundedRect(ctx, -len / 2 + 2, -wid / 2 + 2, len, wid, 5);
@@ -74,6 +77,12 @@ function drawCarShape(ctx, car) {
   ctx.fillStyle = car.color;
   roundedRect(ctx, -len / 2, -wid / 2, len, wid, 5);
   ctx.fill();
+  // Dark outline so every car separates from the asphalt at a glance; the
+  // player gets a bright amber outline instead, so YOU is instant to find.
+  ctx.lineWidth = isPlayer ? 2.2 : 1.4;
+  ctx.strokeStyle = isPlayer ? '#FFC93C' : 'rgba(10,10,12,0.55)';
+  roundedRect(ctx, -len / 2, -wid / 2, len, wid, 5);
+  ctx.stroke();
   if (car.shape === 'long') {
     // Rear fin.
     ctx.fillStyle = car.dark;
@@ -95,10 +104,14 @@ function drawCarShape(ctx, car) {
   ctx.fillStyle = car.dark;
   roundedRect(ctx, -3, -wid / 2 + 2, 7, wid - 4, 2);
   ctx.fill();
-  // Big roof number so cars read apart at a glance.
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 9px system-ui, sans-serif';
+  // Big roof number so cars read apart at a glance (bigger now that the
+  // sprite is scaled: ~19 px in world units, still legible on the contact
+  // sheet). Dark backing keeps it readable on every paint colour.
+  ctx.fillStyle = 'rgba(10,10,12,0.65)';
+  ctx.font = '900 11px system-ui, sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(String(car.num), 1.5, 1.5);
+  ctx.fillStyle = '#FFFFFF';
   ctx.fillText(String(car.num), 0.5, 0.5);
   // Headlights.
   ctx.fillStyle = '#FFF6C8';
@@ -110,12 +123,18 @@ function drawCarShape(ctx, car) {
 export function drawWorld(ctx, world, time) {
   const { track } = world;
   const night = track.def.night;
-  // Camera: fit the whole circuit, zoom out a touch with speed, shake on trauma.
-  const base = Math.min(VIEW.w / WORLD.w, VIEW.h / WORLD.h);
+  // Camera: fit the TRACK's bounding box, not the whole world — the circuit
+  // still shows in full, but at ~1.15x the zoom, and with the 1.7x car
+  // sprites the cars read ~2x bigger on screen. Zooms out a touch with
+  // speed (showing more world, never clipping the track) and shakes on trauma.
+  const bb = track.bbox;
+  const bw = bb.x1 - bb.x0, bh = bb.y1 - bb.y0;
+  const cx = (bb.x0 + bb.x1) / 2, cy = (bb.y0 + bb.y1) / 2;
+  const base = Math.min(VIEW.w / bw, VIEW.h / bh);
   const speed01 = world.player ? Math.min(1, Math.abs(world.player.speed) / 460) : 0;
   const zoom = base * (1 - speed01 * 0.07);
-  const ox = (VIEW.w - WORLD.w * zoom) / 2;
-  const oy = (VIEW.h - WORLD.h * zoom) / 2;
+  const ox = VIEW.w / 2 - cx * zoom;
+  const oy = VIEW.h / 2 - cy * zoom;
   const shake = world.trauma * world.trauma;
   const sx = shake * 9 * (Math.sin(time * 61) + Math.sin(time * 43) * 0.6);
   const sy = shake * 9 * (Math.sin(time * 57) + Math.sin(time * 39) * 0.6);
@@ -234,15 +253,24 @@ export function drawWorld(ctx, world, time) {
     drawCarShape(ctx, car);
   }
   if (world.player) {
-    // Player marker: small amber triangle above the car.
+    // Player halo: a soft amber glow under the car, then a bigger marker
+    // triangle above it (scaled to the bigger sprite, so it clears the roof).
+    const p = world.player;
+    const halo = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, 44);
+    halo.addColorStop(0, 'rgba(255,201,60,0.38)');
+    halo.addColorStop(1, 'rgba(255,201,60,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 44, 0, Math.PI * 2); ctx.fill();
     ctx.save();
-    ctx.translate(world.player.x, world.player.y - 24);
+    ctx.translate(p.x, p.y - 40);
     ctx.fillStyle = '#FFC93C';
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0, 7); ctx.lineTo(-7, -4); ctx.lineTo(7, -4);
-    ctx.closePath(); ctx.fill();
+    ctx.moveTo(0, 9); ctx.lineTo(-10, -6); ctx.lineTo(10, -6);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
-    drawCarShape(ctx, world.player);
+    drawCarShape(ctx, p, true);
   }
 
   // Speed lines at the screen edges when very fast.

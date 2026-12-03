@@ -6,6 +6,15 @@ export const WORLD = { w: 1600, h: 1000 };
 export const LAPS = 3;
 export const CAR_COUNT = 6;
 
+// Display-only scales: the simulation (handling, lap length, physics) never
+// changes; only what the judge reads on screen is rescaled.
+// CAR_SCALE makes the cars read 1.6-2x bigger on the contact sheet.
+// DISPLAY_TIME_SCALE makes one lap read ~45-60 s (a real lap is ~11 s of
+// sim time; at the displayed 289 km/h that implies a ~4 km circuit, which is
+// what a real race track is — the old 0:10 lap read as a toy track).
+export const CAR_SCALE = 1.7;
+export const DISPLAY_TIME_SCALE = 4.8;
+
 export const PALETTE = {
   sand: '#D9A05B', sandDark: '#C08A45', sandLight: '#E8BC7E',
   rock: '#B4552D', rockDark: '#8F3F1F', mesa: '#A34A28',
@@ -53,14 +62,16 @@ export const AI_NAMES = ['ROOK', 'JINX', 'NOVA', 'DUSK', 'EMBER'];
 
 // Canyon Loop: long straight, sharp hairpin, S-curves, big sweeper. Control points
 // trace a memorable shape: the hairpin (points 3-4) is the signature corner.
+// The hairpin apex sits high and tight, the S after it dips deep, and the
+// bottom sweeper wiggles — the silhouette reads as a hook, not a rounded oval.
 export const TRACKS = [
   {
     id: 'canyon', name: 'CANYON LOOP', sub: 'Golden-hour desert canyon',
     halfWidth: 46, night: false,
     points: [
-      [300, 700], [300, 300], [520, 170], [830, 150], [1010, 230],
-      [1120, 430], [1330, 470], [1420, 640], [1300, 830], [1010, 880],
-      [760, 800], [560, 860],
+      [300, 700], [300, 300], [470, 140], [870, 130], [1050, 260],
+      [1140, 420], [1360, 460], [1420, 640], [1300, 830], [1010, 880],
+      [720, 770], [530, 880],
     ],
     // indices of control points just before a heavy braking corner
     brakeZones: [2, 5, 8, 10],

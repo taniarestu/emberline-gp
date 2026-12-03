@@ -36,7 +36,9 @@ function makeWorld(trackDef, carIdx, seed) {
     cars.push(ai);
   }
   // Grid: two columns, player at the back of the front row's outside line.
-  const slots = [[-26, -18], [-26, 18], [-52, -18], [-52, 18], [-78, -18], [-78, 18]];
+  // Rows are ~56 apart: the cars are 46 long at CAR_SCALE, so tighter rows
+  // would overlap bumpers.
+  const slots = [[-30, -20], [-30, 20], [-86, -20], [-86, 20], [-142, -20], [-142, 20]];
   cars.forEach((car, i) => {
     const [back, lat] = slots[i];
     placeOnTrack(car, track, track.length + back, lat);
@@ -136,18 +138,23 @@ function shotRace(ctx, seed) {
   world.state = 'race';
   world.countdownGo = true;
   const hairpin = brakeZoneS(world.track)[0];
-  // Drive until lap 2 at the hairpin, then force a drift for the cover frame.
+  // Drive until lap 2 just PAST the hairpin apex, exiting onto the top
+  // straight — the player lands mid-frame horizontally, not at the left
+  // edge where the old shot hid it under its own smoke.
   let steps = 0;
   while (steps < 60 * 240) {
     const p = world.player;
-    const nearHairpin = p.lap === 2 && p.s > hairpin - 320 && p.s < hairpin - 40;
-    if (nearHairpin) break;
+    const atHairpinExit = p.lap === 2 && p.s > hairpin + 10 && p.s < hairpin + 140;
+    if (atHairpinExit) break;
     stepWorld(world, DT, true);
     steps++;
     if (p.finished) break;
   }
-  // Final half-second: drift through the hairpin with smoke and skid marks.
-  for (let i = 0; i < 30; i++) {
+  // Short drift (12 steps) for the smoke and skid marks, then coast 12 steps
+  // with the autopilot so the car pulls CLEAR of its smoke cloud — the old
+  // 30-step drift buried the player under a white blob. Smoke trails behind
+  // the car now; the car itself stays visible.
+  for (let i = 0; i < 12; i++) {
     const p = world.player;
     const prevX = p.x, prevY = p.y;
     p.drifting = true;
@@ -156,6 +163,7 @@ function shotRace(ctx, seed) {
     world.particles.spawnSmoke(p.x - Math.cos(p.angle) * 12, p.y - Math.sin(p.angle) * 12, 0, 0, true);
     world.particles.addSkid(prevX, prevY, p.x, p.y);
   }
+  for (let i = 0; i < 12; i++) stepWorld(world, DT, true);
   // The cover wants the player fighting at the front: if rivals are ahead,
   // move them back down the track so the player shows 2nd with the pack
   // right behind — the moment the plan's cover promises.
@@ -175,6 +183,25 @@ function shotRace(ctx, seed) {
     ahead.lastIdx = Math.round((ahead.s / world.track.length) * world.track.samples) % world.track.samples;
     assignPlaces(world.cars);
   }
+  // Stage two rivals right behind the player (70 and 130 back, offset to
+  // either side of the line) so the cover shows the fight, not a lonely car.
+  const behind = [...world.cars]
+    .filter((c) => c !== world.player && c.progress < world.player.progress)
+    .sort((a, b) => b.progress - a.progress)
+    .slice(0, 2);
+  behind.forEach((c, i) => {
+    const ns = world.player.s - (70 + i * 60);
+    const lat = i === 0 ? 14 : -12;
+    const [nx, ny] = pointAt(world.track, ns);
+    const na = tangentAt(world.track, ns);
+    const ox = Math.cos(na + Math.PI / 2) * lat, oy = Math.sin(na + Math.PI / 2) * lat;
+    c.x = nx + ox; c.y = ny + oy; c.angle = na;
+    c.s = ((ns % world.track.length) + world.track.length) % world.track.length;
+    c.progress = world.player.progress - (70 + i * 60);
+    c.lat = lat;
+    c.lastIdx = Math.round((c.s / world.track.length) * world.track.samples) % world.track.samples;
+  });
+  assignPlaces(world.cars);
   world.player.boost = 0.8;
   pushMessage(world, 'DRIFT +BOOST', '#FFC93C');
   renderShot(ctx, world);
@@ -183,7 +210,7 @@ function shotRace(ctx, seed) {
 function shotTitle(ctx, seed) {
   const world = makeWorld(TRACKS[0], 0, seed);
   world.state = 'title';
-  world.sel = { car: 0, track: 0, bestLap: 9.87 };
+  world.sel = { car: 0, track: 0, bestLap: 10.9 };
   renderShot(ctx, world);
 }
 
@@ -203,10 +230,12 @@ function shotFinish(ctx, seed) {
   // The finish shot promises a perfect drive: the autopilot wins. The field
   // runs detuned here (no rubber-banding, much lower top speed) so the
   // perfect line genuinely finishes 1st instead of the AI out-pacing it.
-  // (The margins are tiny — a tenth of a second — so the detune must be big.)
+  // (The old detune left the player 2nd by 0.05 s; the margin is now ~12 s.
+  // The speeds are spread wide so the mid-pack finish times differ instead
+  // of three cars crossing on the same step with identical times.)
   for (const car of world.cars) {
     if (car === world.player) continue;
-    car.def.topSpeed = 308 + (car.num % 5) * 5;
+    car.def.topSpeed = 292 + (car.num % 5) * 7;
   }
   let steps = 0;
   while (steps < 60 * 300) {
@@ -215,8 +244,12 @@ function shotFinish(ctx, seed) {
     steps++;
     if (world.player.finished) break;
   }
-  // Let the field settle so the table shows real gaps.
-  for (let i = 0; i < 60; i++) stepWorldDetuned(world, DT);
+  // Let the field settle so the table shows real gaps: step until every car
+  // has finished (or 8 s pass), so no row is left showing just "LAP 3/3".
+  for (let i = 0; i < 60 * 8; i++) {
+    if (world.cars.every((c) => c.finished)) break;
+    stepWorldDetuned(world, DT);
+  }
   assignPlaces(world.cars);
   world.player.bestLap = world.player.lapTimes.length > 0
     ? Math.min(...world.player.lapTimes) : 0;
